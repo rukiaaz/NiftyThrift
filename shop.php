@@ -1,58 +1,11 @@
 <?php
-// shop.php - Standalone page with embedded CSS
+// shop.php - COMPLETE FIXED VERSION
 require_once 'includes/config.php';
+require_once 'includes/functions.php'; // Use the same functions as index.php
 
-// Get user data safely
-function getCurrentUser() {
-    if (!isset($_SESSION['user_id'])) {
-        return null;
-    }
-    
-    global $conn;
-    if (!$conn) {
-        return null;
-    }
-    
-    $user_id = $_SESSION['user_id'];
-    $result = $conn->query("SELECT * FROM users WHERE id = $user_id");
-    
-    if ($result && $result->num_rows > 0) {
-        return $result->fetch_assoc();
-    }
-    
-    return null;
-}
-
-// Get cart count safely
-function getCurrentCartCount() {
-    if (!isset($_SESSION['user_id'])) {
-        return 0;
-    }
-    
-    global $conn;
-    if (!$conn) {
-        return 0;
-    }
-    
-    $user_id = $_SESSION['user_id'];
-    
-    // Check if cart table exists
-    $table_check = $conn->query("SHOW TABLES LIKE 'cart'");
-    if (!$table_check || $table_check->num_rows == 0) {
-        return 0;
-    }
-    
-    $result = $conn->query("SELECT SUM(quantity) as total FROM cart WHERE user_id = $user_id");
-    if ($result) {
-        $row = $result->fetch_assoc();
-        return $row['total'] ?? 0;
-    }
-    
-    return 0;
-}
-
-$user = getCurrentUser();
-$cart_count = getCurrentCartCount();
+// Get user data using functions.php
+$user = getUserData();
+$cart_count = getCartCount();
 
 // Get filters
 $category = $_GET['category'] ?? '';
@@ -157,19 +110,6 @@ if ($conn) {
         }
     }
 }
-
-// Helper function for price formatting
-function formatPrice($price) {
-    return '$' . number_format($price, 2);
-}
-
-// Helper function for product image
-function getProductImage($image_name) {
-    if (!empty($image_name)) {
-        return 'http://localhost/NiftyThrift/assets/uploads/' . $image_name;
-    }
-    return 'https://images.unsplash.com/photo-1523381210434-271e8be1f52b?ixlib=rb-4.0.3&auto=format&fit=crop&w=500&q=80';
-}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -250,6 +190,19 @@ function getProductImage($image_name) {
         
         .top-bar a:hover {
             color: var(--secondary);
+        }
+        
+        .message-badge {
+            background: var(--secondary);
+            color: white;
+            border-radius: 50%;
+            width: 18px;
+            height: 18px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.7rem;
+            margin-left: 5px;
         }
         
         /* Header */
@@ -470,6 +423,7 @@ function getProductImage($image_name) {
         .product-image {
             height: 200px;
             overflow: hidden;
+            position: relative;
         }
         
         .product-image img {
@@ -670,23 +624,33 @@ function getProductImage($image_name) {
     </style>
 </head>
 <body>
-    <!-- Top Bar -->
+    <!-- Top Bar - Match index.php -->
     <div class="top-bar">
         <div class="container">
-            <span><i class="fas fa-phone"></i> (123) 456-7890</span>
+            <span><i class="fas fa-phone"></i> (123) 456-7890 | <i class="fas fa-envelope"></i> hello@niftythrift.com</span>
             <div>
                 <?php if ($user): ?>
-                    <a href="account.php"><i class="fas fa-user"></i> <?php echo htmlspecialchars($user['full_name'] ?? 'Account'); ?></a>
+                    <a href="messages.php">
+                        <i class="fas fa-envelope"></i> Messages
+                        <?php if ($unread = getUnreadMessageCount($user['id'])): ?>
+                            <span class="message-badge"><?php echo $unread; ?></span>
+                        <?php endif; ?>
+                    </a>
+                    <?php if (isAdmin()): ?>
+                        <a href="admin/dashboard.php"><i class="fas fa-user-shield"></i> Admin</a>
+                    <?php endif; ?>
+                    <a href="account.php"><i class="fas fa-user"></i> <?php echo $user['full_name'] ?? 'Account'; ?></a>
                     <a href="logout.php"><i class="fas fa-sign-out-alt"></i> Logout</a>
                 <?php else: ?>
                     <a href="login.php"><i class="fas fa-user"></i> Login</a>
                     <a href="register.php"><i class="fas fa-user-plus"></i> Register</a>
+                    <a href="admin/login.php"><i class="fas fa-lock"></i> Admin</a>
                 <?php endif; ?>
             </div>
         </div>
     </div>
     
-    <!-- Header -->
+    <!-- Header - Match index.php -->
     <header class="main-header">
         <div class="container">
             <div class="header-content">
@@ -701,11 +665,12 @@ function getProductImage($image_name) {
                 </form>
                 
                 <div class="user-actions">
+                    <a href="wishlist.php" class="action-link">
+                        <i class="fas fa-heart"></i> Wishlist
+                    </a>
                     <a href="cart.php" class="action-link">
                         <i class="fas fa-shopping-cart"></i> Cart
-                        <?php if ($cart_count > 0): ?>
-                            <span class="cart-count"><?php echo $cart_count; ?></span>
-                        <?php endif; ?>
+                        <span class="cart-count"><?php echo $cart_count; ?></span>
                     </a>
                 </div>
             </div>
@@ -719,6 +684,7 @@ function getProductImage($image_name) {
                         <li><a href="shop.php?category=Women">Women</a></li>
                         <li><a href="shop.php?filter=new">New Arrivals</a></li>
                         <li><a href="shop.php?filter=sale">On Sale</a></li>
+                        <li><a href="#sellers">Sellers</a></li>
                     </ul>
                 </div>
             </nav>
@@ -872,13 +838,13 @@ function getProductImage($image_name) {
         </div>
     </main>
     
-    <!-- Footer -->
+    <!-- Footer - Match index.php -->
     <footer>
         <div class="container">
             <div class="footer-content">
                 <div>
                     <h3>Nifty Thrift</h3>
-                    <p>Sustainable fashion for everyone.</p>
+                    <p>Sustainable fashion for everyone. Find unique pieces while helping the planet.</p>
                 </div>
                 
                 <div>
@@ -886,6 +852,7 @@ function getProductImage($image_name) {
                     <a href="shop.php">Shop All</a>
                     <a href="shop.php?filter=new">New Arrivals</a>
                     <a href="#about">About Us</a>
+                    <a href="#contact">Contact</a>
                 </div>
                 
                 <div>
@@ -893,18 +860,22 @@ function getProductImage($image_name) {
                     <a href="#faq">FAQs</a>
                     <a href="#shipping">Shipping Info</a>
                     <a href="#returns">Returns</a>
+                    <a href="#privacy">Privacy Policy</a>
                 </div>
                 
                 <div>
-                    <h3>Connect</h3>
+                    <h3>Connect With Us</h3>
                     <a href="#"><i class="fab fa-facebook"></i> Facebook</a>
                     <a href="#"><i class="fab fa-instagram"></i> Instagram</a>
                     <a href="#"><i class="fab fa-twitter"></i> Twitter</a>
+                    <a href="#"><i class="fab fa-pinterest"></i> Pinterest</a>
                 </div>
             </div>
             
             <div class="copyright">
-                &copy; 2024 Nifty Thrift. All rights reserved.
+                &copy; 2024 Nifty Thrift. All rights reserved. | 
+                <a href="#privacy">Privacy Policy</a> | 
+                <a href="#terms">Terms of Service</a>
             </div>
         </div>
     </footer>
